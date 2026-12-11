@@ -8,12 +8,6 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;1,300;1,400&family=Nunito:wght@300;400;600&display=swap" rel="stylesheet">
 <style>
-/* ── JSONBIN CONFIG (llenala antes de subir) ──────────────────
-   1. Creá cuenta en jsonbin.io
-   2. Creá un bin con contenido inicial: {"mensajes":[]}
-   3. Pegá tu Master Key y el Bin ID abajo
-   ─────────────────────────────────────────────────────────── */
-
 /* ── TOKENS ─────────────────────────────────────────────────── */
 :root {
   --aqua:       #8ecfcf;
@@ -207,7 +201,6 @@ header::after {
   position: relative; z-index: 1;
   display: flex; align-items: center; justify-content: center; gap: 10px;
 }
-/* Aria Company SVG logo inline */
 .aria-logo { width: 20px; height: 20px; flex-shrink: 0; }
 
 header h1 {
@@ -468,9 +461,6 @@ footer {
   position:relative; z-index:2; transition: color 1.5s ease;
 }
 footer svg { display:block; margin:0 auto 12px; opacity:0.35; }
-
-/* ── CONTADOR ANIMADO ───────────────────────────────────────── */
-#contador { margin-top:6px; font-size:0.68rem; color:var(--text-faint); letter-spacing:0.18em; position:relative; z-index:1; }
 </style>
 </head>
 <body>
@@ -644,13 +634,14 @@ footer svg { display:block; margin:0 auto 12px; opacity:0.35; }
 
 <script>
 /* ══════════════════════════════════════════════════════════════
-   JSONBIN CONFIG — reemplazá con tus datos
-   1. Creá cuenta en jsonbin.io
-   2. Creá un bin con: {"mensajes":[]}
-   3. Pegá tu API key y Bin ID acá abajo
+   CONFIG
+   ── JSONBin (foro): creá un bin con {"mensajes":[]}
+   ── ListenBrainz: poné tu nombre de usuario de listenbrainz.org
    ══════════════════════════════════════════════════════════════ */
 const JSONBIN_KEY = "$2a$10$GJgOK55sfXcEy3fBglDztulrd1RMJfYQ4xd27QGKATUf2WtC1nJ/C";
 const JSONBIN_BIN = "6a2b5c5df5f4af5e29e35b6b";
+
+const LISTENBRAINZ_USER = "francavs__";
 
 /* ── FORZAR SCROLL ARRIBA AL CARGAR ──────────────────────────── */
 window.scrollTo(0, 0);
@@ -792,28 +783,29 @@ const mpRandBtn  = document.getElementById("mp-rand-btn");
 const mpSongName = document.getElementById("mp-song-name");
 const mpProgressBar = document.getElementById("mp-progress-bar");
 
+const ICON_PLAY  = `<path d="M3 1 L13 7 L3 13 Z" fill="currentColor"/>`;
+const ICON_PAUSE = `<rect x="2" y="1" width="3.5" height="12" rx="1" fill="currentColor"/><rect x="8.5" y="1" width="3.5" height="12" rx="1" fill="currentColor"/>`;
+
 function mpLoad(idx, autoplay=false){
   mpIndex = ((idx % playlist.length) + playlist.length) % playlist.length;
   audio.src = playlist[mpIndex].url;
   mpSongName.textContent = playlist[mpIndex].titulo;
   mpProgressBar.style.width = "0%";
   if(autoplay){
-    audio.play(); mpPlaying=true;
+    audio.play().catch(()=>{}); mpPlaying=true;
     document.getElementById("mp-play-icon").innerHTML = ICON_PAUSE;
   } else {
     mpPlaying=false;
     document.getElementById("mp-play-icon").innerHTML = ICON_PLAY;
   }
 }
-const ICON_PLAY  = `<path d="M3 1 L13 7 L3 13 Z" fill="currentColor"/>`;
-const ICON_PAUSE = `<rect x="2" y="1" width="3.5" height="12" rx="1" fill="currentColor"/><rect x="8.5" y="1" width="3.5" height="12" rx="1" fill="currentColor"/>`;
 
 function mpTogglePlay(){
   if(mpPlaying){
     audio.pause(); mpPlaying=false;
     document.getElementById("mp-play-icon").innerHTML = ICON_PLAY;
   } else {
-    audio.play(); mpPlaying=true;
+    audio.play().catch(()=>{}); mpPlaying=true;
     document.getElementById("mp-play-icon").innerHTML = ICON_PAUSE;
   }
 }
@@ -851,7 +843,7 @@ input.addEventListener("keypress", function(e){
   if(!cmdOriginal){ input.value=""; return; }
   const cmd = cmdOriginal.toLowerCase();
   spacer();
-  addLine(`∿ ${cmdOriginal}`, 'cmd-echo');
+  addLine(`∿ ${escHTML(cmdOriginal)}`, 'cmd-echo');
   spacer();
 
   switch(cmd){
@@ -1004,7 +996,7 @@ input.addEventListener("keypress", function(e){
       input.value = ""; return;
 
     default:
-      addLine(`comando "<em>${cmdOriginal}</em>" no reconocido.`);
+      addLine(`comando "<em>${escHTML(cmdOriginal)}</em>" no reconocido.`);
       addLine("escribí <strong>ayuda</strong> para ver la lista.");
   }
   spacer();
@@ -1029,8 +1021,8 @@ function renderMensajes(lista){
   }
   foroMsgs.innerHTML = lista.slice().reverse().map(m=>`
     <div class="foro-msg">
-      <div class="foro-msg-name">${m.nombre}</div>
-      <div class="foro-msg-text">${m.texto}</div>
+      <div class="foro-msg-name">${escHTML(m.nombre)}</div>
+      <div class="foro-msg-text">${escHTML(m.texto)}</div>
       <div class="foro-msg-time">${foroTime(m.ts)}</div>
     </div>`).join("");
 }
@@ -1089,18 +1081,55 @@ foroModal.addEventListener("click", e=>{ if(e.target===foroModal) foroModal.clas
 foroSend.addEventListener("click", enviarMensaje);
 foroTexto.addEventListener("keypress", e=>{ if(e.key==="Enter") enviarMensaje(); });
 
-/* ── LASTFM ────────────────────────────────────────────────── */
+/* ── LISTENBRAINZ (transmisión musical) ─────────────────────── */
 async function getLastTrack(){
+  const el = document.getElementById("lastfm");
+
+  if(!LISTENBRAINZ_USER || LISTENBRAINZ_USER === "TU_USUARIO_LISTENBRAINZ"){
+    el.textContent = "configurá LISTENBRAINZ_USER en el código";
+    return;
+  }
+
   try {
-    const data = await fetch(`https://ws.audioscrobbler.com/2.0/?method=user.getrecenttracks&user=FranCavs12&api_key=2c7d6975c099f7f3f9bee35d245a3ddb&format=json&limit=1`).then(r=>r.json());
-    const track=data.recenttracks.track[0];
-    const playing=track["@attr"]?.nowplaying;
-    let img = track.image[2]["#text"];
-    // Last.fm devuelve este placeholder gris cuando no hay portada real — lo descartamos
-    if(img && img.includes("2a96cbd8b46e442fc41c2b86b821562f")) img = "";
-    document.getElementById("lastfm").innerHTML=
-      `${img?`<img src="${img}" alt="">`:""}<span style="color:var(--gondola);font-size:0.88rem;">${track.artist["#text"]} — ${track.name}</span>${playing?`<br><span style="color:var(--aqua-deep);font-size:0.7rem;letter-spacing:.12em;">▶ reproduciendo ahora</span>`:""}`;
-  } catch { document.getElementById("lastfm").textContent="sin señal"; }
+    const base = `https://api.listenbrainz.org/1/user/${encodeURIComponent(LISTENBRAINZ_USER)}`;
+
+    // 1) ¿está escuchando algo ahora mismo?
+    let listen = null;
+    let playing = false;
+    try {
+      const np = await fetch(`${base}/playing-now`).then(r => r.json());
+      listen = np.payload?.listens?.[0] || null;
+      playing = !!listen;
+    } catch(e){ console.warn("ListenBrainz playing-now falló:", e); }
+
+    // 2) si no, la última canción escuchada
+    if(!listen){
+      const r = await fetch(`${base}/listens?count=1`);
+      if(r.status === 404){ el.textContent = "usuario de ListenBrainz no encontrado"; return; }
+      if(!r.ok) throw new Error("HTTP " + r.status);
+      const rc = await r.json();
+      listen = rc.payload?.listens?.[0] || null;
+    }
+
+    if(!listen){ el.textContent = "todavía no hay escuchas"; return; }
+
+    const m = listen.track_metadata || {};
+    const map = m.mbid_mapping || {};
+
+    // portada desde Cover Art Archive (si ListenBrainz logró mapear el release)
+    let img = "";
+    if(map.caa_id && map.caa_release_mbid){
+      img = `https://coverartarchive.org/release/${map.caa_release_mbid}/${map.caa_id}-250.jpg`;
+    }
+
+    el.innerHTML =
+      `${img ? `<img src="${escHTML(img)}" alt="" onerror="this.remove()">` : ""}` +
+      `<span style="color:var(--gondola);font-size:0.88rem;">${escHTML(m.artist_name || "—")} — ${escHTML(m.track_name || "—")}</span>` +
+      `${playing ? `<br><span style="color:var(--aqua-deep);font-size:0.7rem;letter-spacing:.12em;">▶ reproduciendo ahora</span>` : ""}`;
+  } catch (err) {
+    console.error("ListenBrainz:", err);
+    el.textContent = "sin señal";
+  }
 }
 
 /* ── ANILIST ────────────────────────────────────────────────── */
@@ -1187,7 +1216,7 @@ const LB_USER = "francavs__";
 const LB_RSS  = `https://letterboxd.com/${LB_USER}/rss/`;
 
 function escHTML(s){
-  return String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+  return String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 }
 
 function renderMovie(m){
@@ -1327,6 +1356,8 @@ document.getElementById("mensaje").textContent=mensajes[Math.floor(Math.random()
 
 /* ── INIT ───────────────────────────────────────────────────── */
 getLastTrack(); getAnime(); getMovie(); contador();
+/* refrescar la transmisión musical cada 60 s */
+setInterval(getLastTrack, 60000);
 </script>
 </body>
 </html>
